@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trading Journal — XAU/USD</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0b1220; --panel:#121d30; --line:#26364f; --muted:#9aabc3; --text:#edf3fb; --accent:#e6b84a; --green:#43c98b; --red:#f07878; }
+    * { box-sizing:border-box }
+    body { margin:0; font:16px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+    main { width:min(100% - 28px, 1050px); margin:32px auto; }
+    header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:22px; }
+    h1 { margin:0; font-size:clamp(1.5rem,4vw,2.2rem) }
+    .sub, .muted { color:var(--muted) }
+    .tag { color:var(--accent); border:1px solid #6a5528; padding:4px 10px; border-radius:99px; font-size:.85rem }
+    .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin:18px 0; }
+    .panel, .stat { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; }
+    .stat span { display:block; color:var(--muted); font-size:.88rem }
+    .stat strong { display:block; font-size:1.5rem; margin-top:4px }
+    h2 { font-size:1.15rem; margin:0 0 14px }
+    form { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:12px; }
+    label { display:grid; gap:6px; color:var(--muted); font-size:.88rem }
+    input, select, button { width:100%; border-radius:9px; border:1px solid var(--line); padding:11px 12px; background:#0c1627; color:var(--text); font:inherit; }
+    button { cursor:pointer; background:var(--accent); color:#1a1a1a; border:0; font-weight:700; }
+    button.secondary { background:#23344d; color:var(--text); }
+    .actions { display:flex; gap:8px; align-items:end }
+    .actions button { min-width:110px }
+    .table-wrap { overflow-x:auto }
+    table { border-collapse:collapse; width:100%; min-width:650px; }
+    th,td { text-align:left; padding:11px 9px; border-bottom:1px solid var(--line); }
+    th { color:var(--muted); font-size:.83rem; font-weight:600 }
+    .positive { color:var(--green) } .negative { color:var(--red) }
+    .empty { color:var(--muted); text-align:center; padding:24px }
+    footer { color:var(--muted); font-size:.82rem; margin:18px 2px }
+    @media(max-width:520px) { main { margin:18px auto } .panel { padding:14px } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Trading Journal</h1>
+      <div class="sub">Track your decisions. Learn from every trade.</div>
+    </div>
+    <span class="tag">XAU/USD · Personal journal</span>
+  </header>
+
+  <section class="stats" aria-label="Trading summary">
+    <div class="stat"><span>Total trades</span><strong id="total">0</strong></div>
+    <div class="stat"><span>Winning trades</span><strong id="wins">0</strong></div>
+    <div class="stat"><span>Win rate</span><strong id="winrate">0%</strong></div>
+    <div class="stat"><span>Net P/L</span><strong id="net">$0.00</strong></div>
+  </section>
+
+  <section class="panel">
+    <h2>Add a trade</h2>
+    <form id="trade-form">
+      <label>Date<input id="date" type="date" required></label>
+      <label>Symbol<input id="symbol" value="XAU/USD" required maxlength="20"></label>
+      <label>Direction<select id="direction"><option>Buy</option><option>Sell</option></select></label>
+      <label>Entry price<input id="entry" type="number" step="any" min="0" required placeholder="e.g. 2350.50"></label>
+      <label>Exit price<input id="exit" type="number" step="any" min="0" required placeholder="e.g. 2355.20"></label>
+      <label>Position size (oz)<input id="size" type="number" step="any" min="0.0001" required placeholder="e.g. 0.10"></label>
+      <label>Notes<input id="notes" maxlength="140" placeholder="Setup, lesson, etc."></label>
+      <div class="actions"><button type="submit">Save trade</button></div>
+    </form>
+    <p class="muted" style="font-size:.82rem;margin:12px 0 0">Estimated P/L = price movement × position size. Fees, spread and swaps are not included.</p>
+  </section>
+
+  <section class="panel" style="margin-top:16px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0">Trade history</h2>
+      <button class="secondary" id="export" type="button" style="width:auto">Export CSV</button>
+    </div>
+    <div class="table-wrap" style="margin-top:12px">
+      <table>
+        <thead><tr><th>Date</th><th>Symbol</th><th>Side</th><th>Entry</th><th>Exit</th><th>Size</th><th>Est. P/L</th><th>Notes</th><th></th></tr></thead>
+        <tbody id="trades"></tbody>
+      </table>
+      <div id="empty" class="empty">No trades yet. Add your first trade above.</div>
+    </div>
+  </section>
+  <footer>Demo project. Your entries are stored in this browser on this device only. Export a CSV backup regularly. This tool is for record-keeping, not financial advice.</footer>
+</main>
+<script>
+const STORAGE_KEY = "simple-trading-journal-v1";
+const $ = id => document.getElementById(id);
+let trades = loadTrades();
+$("date").value = new Date().toISOString().slice(0,10);
+
+function loadTrades() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); }
+  catch { return []; }
+}
+function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(trades)); }
+function pnl(t) {
+  const move = t.direction === "Buy" ? t.exit - t.entry : t.entry - t.exit;
+  return move * t.size;
+}
+function money(n) { return new Intl.NumberFormat(undefined,{style:"currency",currency:"USD"}).format(n); }
+function safe(value) {
+  return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function render() {
+  const total = trades.length;
+  const wins = trades.filter(t => pnl(t) > 0).length;
+  const net = trades.reduce((sum,t) => sum + pnl(t), 0);
+  $("total").textContent = total;
+  $("wins").textContent = wins;
+  $("winrate").textContent = total ? `${(wins/total*100).toFixed(1)}%` : "0%";
+  $("net").textContent = money(net);
+  $("net").className = net > 0 ? "positive" : net < 0 ? "negative" : "";
+  $("trades").innerHTML = trades.slice().reverse().map(t => {
+    const result = pnl(t);
+    return `<tr>
+      <td>${safe(t.date)}</td><td>${safe(t.symbol)}</td><td>${safe(t.direction)}</td>
+      <td>${Number(t.entry).toFixed(2)}</td><td>${Number(t.exit).toFixed(2)}</td>
+      <td>${Number(t.size)}</td><td class="${result>0?"positive":result<0?"negative":""}">${money(result)}</td>
+      <td>${safe(t.notes || "")}</td><td><button class="secondary" style="padding:6px 9px" data-delete="${t.id}" aria-label="Delete trade">×</button></td>
+    </tr>`;
+  }).join("");
+  $("empty").hidden = total > 0;
+}
+$("trade-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const entry = Number($("entry").value), exit = Number($("exit").value), size = Number($("size").value);
+  if (![entry,exit,size].every(Number.isFinite) || entry <= 0 || exit <= 0 || size <= 0) return;
+  trades.push({id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), date:$("date").value,
+    symbol:$("symbol").value.trim().toUpperCase(), direction:$("direction").value,
+    entry, exit, size, notes:$("notes").value.trim()});
+  save(); render(); event.target.reset(); $("date").value = new Date().toISOString().slice(0,10); $("symbol").value = "XAU/USD";
+});
+$("trades").addEventListener("click", event => {
+  const id = event.target.dataset.delete;
+  if (!id) return;
+  trades = trades.filter(t => t.id !== id); save(); render();
+});
+$("export").addEventListener("click", () => {
+  const rows = [["Date","Symbol","Direction","Entry","Exit","Size","Estimated P/L","Notes"],
+    ...trades.map(t => [t.date,t.symbol,t.direction,t.entry,t.exit,t.size,pnl(t),t.notes || ""])];
+  const csv = rows.map(row => row.map(v => `"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");
+  const blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
+  const url = URL.createObjectURL(blob); const a = document.createElement("a");
+  a.href = url; a.download = "trading-journal.csv"; a.click(); URL.revokeObjectURL(url);
+});
+render();
+</script>
+</body>
+</html>
